@@ -1,0 +1,227 @@
+-- ========= SERVICES =========
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+
+local old = player:WaitForChild("PlayerGui"):FindFirstChild("AutoFarmChestUI")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AutoFarmChestUI"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- ========= KHUNG CHÍNH (đặt ở giữa màn hình) =========
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 240, 0, 130)
+frame.Position = UDim2.new(0.5, -120, 0.5, -65) -- ở giữa màn hình
+frame.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+frame.BorderSizePixel = 0
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+
+-- ========= TAB (nút nhỏ ngoài màn hình, hiện khi thu gọn) =========
+local tab = Instance.new("TextButton")
+tab.Size = UDim2.new(0, 240, 0, 32) -- cùng chiều rộng với UI
+tab.Position = UDim2.new(0.5, -120, 0.5, -16)
+tab.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+tab.TextColor3 = Color3.fromRGB(255, 255, 255)
+tab.Font = Enum.Font.GothamBold
+tab.TextSize = 14
+tab.Text = "⚙ Chest Farm"
+tab.BorderSizePixel = 0
+tab.Visible = false
+tab.Parent = gui
+Instance.new("UICorner", tab).CornerRadius = UDim.new(0, 8)
+
+-- Thanh tiêu đề
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 32)
+titleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = frame
+Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 10)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -90, 1, 0)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Text = "Auto Farm Chest"
+title.Parent = titleBar
+
+-- Nút MINIMIZE (–)
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 26, 0, 26)
+minBtn.Position = UDim2.new(1, -88, 0, 3)
+minBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 90)
+minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 16
+minBtn.Text = "–"
+minBtn.BorderSizePixel = 0
+minBtn.Parent = titleBar
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+-- Nút MAXIMIZE (▢)
+local restoreBtn = Instance.new("TextButton")
+restoreBtn.Size = UDim2.new(0, 26, 0, 26)
+restoreBtn.Position = UDim2.new(1, -60, 0, 3)
+restoreBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 90)
+restoreBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+restoreBtn.Font = Enum.Font.GothamBold
+restoreBtn.TextSize = 14
+restoreBtn.Text = "▢"
+restoreBtn.BorderSizePixel = 0
+restoreBtn.Parent = titleBar
+Instance.new("UICorner", restoreBtn).CornerRadius = UDim.new(0, 6)
+
+-- Nút CLOSE (X)
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 26, 0, 26)
+closeBtn.Position = UDim2.new(1, -32, 0, 3)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 14
+closeBtn.Text = "X"
+closeBtn.BorderSizePixel = 0
+closeBtn.Parent = titleBar
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+-- ========= NÚT ON/OFF =========
+local farmBtn = Instance.new("TextButton")
+farmBtn.Size = UDim2.new(1, -20, 0, 44)
+farmBtn.Position = UDim2.new(0, 10, 0, 46)
+farmBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 50) -- OFF = đỏ ban đầu
+farmBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+farmBtn.Font = Enum.Font.GothamBold
+farmBtn.TextSize = 14
+farmBtn.Text = "Auto Farm Chest: OFF"
+farmBtn.BorderSizePixel = 0
+farmBtn.Parent = frame
+Instance.new("UICorner", farmBtn).CornerRadius = UDim.new(0, 8)
+
+-- ========= DRAG =========
+local dragging, dragStart, startPos
+titleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        -- tab thu gọn bám theo vị trí UI
+        tab.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset, frame.Position.Y.Scale, frame.Position.Y.Offset + (frame.Size.Y.Offset - 32) / 2)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+-- ========= MINIMIZE / MAXIMIZE / CLOSE =========
+local minimized = false
+local maximized = false
+
+local NORMAL_SIZE = UDim2.new(0, 240, 0, 130)
+local MAX_SIZE = UDim2.new(0, 380, 0, 260)
+
+minBtn.MouseButton1Click:Connect(function()
+    minimized = true
+    tab.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset, frame.Position.Y.Scale, frame.Position.Y.Offset + (frame.Size.Y.Offset - 32) / 2)
+    frame.Visible = false
+    tab.Visible = true
+end)
+
+restoreBtn.MouseButton1Click:Connect(function()
+    -- Toggle phóng to (cả rộng lẫn cao), giữ tâm
+    local curSize = frame.Size
+    local newSize
+    if maximized then
+        newSize = NORMAL_SIZE
+        maximized = false
+    else
+        newSize = MAX_SIZE
+        maximized = true
+    end
+    local dx = (curSize.X.Offset - newSize.X.Offset) / 2
+    local dy = (curSize.Y.Offset - newSize.Y.Offset) / 2
+    frame.Size = newSize
+    frame.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset + dx, frame.Position.Y.Scale, frame.Position.Y.Offset + dy)
+    minimized = false
+    frame.Visible = true
+    tab.Visible = false
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    getgenv().collect = false
+    gui:Destroy()
+end)
+
+tab.MouseButton1Click:Connect(function()
+    minimized = false
+    frame.Visible = true
+    tab.Visible = false
+end)
+
+-- ========= LOGIC GỐC =========
+local a = game:GetService("Players")
+local b = a.LocalPlayer
+
+getgenv().collect = false
+
+local c = setmetatable({}, { __mode = "k" })
+
+local function d()
+    local f = b.Character
+    if not f then return nil end
+    return f:FindFirstChild("HumanoidRootPart") or f:FindFirstChildWhichIsA("BasePart")
+end
+
+local function e(g, h)
+    firetouchinterest(g, h, 0)
+    firetouchinterest(g, h, 1)
+end
+
+task.spawn(function()
+    while true do
+        if getgenv().collect then
+            local i = workspace:FindFirstChild("Chests")
+            local j = d()
+            if i and j then
+                for _, k in ipairs(i:GetDescendants()) do
+                    if k:IsA("BasePart") then
+                        local l = os.clock()
+                        local m = c[k]
+                        if not m or l - m >= 0.1 then
+                            c[k] = l
+                            pcall(e, j, k)
+                        end
+                    end
+                end
+            end
+        end
+        task.wait(0.1)
+    end
+end)
+
+-- ========= TOGGLE ON/OFF =========
+farmBtn.MouseButton1Click:Connect(function()
+    getgenv().collect = not getgenv().collect
+    if getgenv().collect then
+        farmBtn.Text = "Auto Farm Chest: ON"
+        farmBtn.BackgroundColor3 = Color3.fromRGB(50, 180, 80)
+    else
+        farmBtn.Text = "Auto Farm Chest: OFF"
+        farmBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+    end
+end)
