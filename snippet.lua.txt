@@ -1,0 +1,780 @@
+--[[
+    🎁 Auto Chest Farm - Blox Fruits Sea 1
+    📱 Optimized cho Arceus X Neo (chống crash)
+    ✈️ Fly → Collect tự động
+    🧠 Ghi nhớ rương theo từng đảo
+    
+    Cách dùng: Copy → Paste vào executor → Execute
+    LƯU Ý: Nhân vật phải đang ở Sea 1
+--]]
+
+-- ============================================================
+-- SERVICES
+-- ============================================================
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local TweenService      = game:GetService("TweenService")
+local UserInputService  = game:GetService("UserInputService")
+local Workspace         = game:GetService("Workspace")
+local CoreGui           = game:GetService("CoreGui")
+local StarterGui        = game:GetService("StarterGui")
+
+local LP = Players.LocalPlayer
+local PG = LP:WaitForChild("PlayerGui", 30)
+
+-- ============================================================
+-- CONFIG
+-- ============================================================
+local CONFIG = {
+    FlySpeed     = 220,
+    FlyHeight    = 6,
+    ArriveDist   = 9,
+    ScanRadius   = 800,
+    DialogueDist = 12,
+    LoopDelay    = 0.25,
+    IslandScanDelay = 1.2,   -- delay giữa các lần quét đảo (chống lag)
+    MaxFlyTime   = 6,        -- giây tối đa bay tới 1 rương
+    MaxChestsPerIsland = 30, -- giới hạn rương/đảo để tránh fail
+}
+
+local State = {
+    Running     = false,
+    Flying      = false,
+    Collected   = 0,
+    Started     = 0,
+    CurrentIsland = nil,
+    ProcessedChests = {},   -- [Instance] = true (rương đã nhặt)
+    IslandData  = {},       -- ["IslandName"] = {chests = {...}, count = N}
+    TotalChestCount = 0,
+}
+
+-- ============================================================
+-- ĐẢO SEA 1 (bbox XZ để phân loại rương)
+-- ============================================================
+-- name, centerPos, halfSizeXZ
+local ISLANDS = {
+    { name = "Fountain City",  center = Vector3.new(-1090, 30, -3350),  size = Vector2.new(400, 400) },
+    { name = "Pirate Village", center = Vector3.new(-1200, 25, -2870),  size = Vector2.new(400, 500) },
+    { name = "Jungle",         center = Vector3.new(-1450, 40, -2020),  size = Vector2.new(350, 500) },
+    { name = "Marine Fort",    center = Vector3.new(-1600, 60, -1680),  size = Vector2.new(300, 300) },
+    { name = "Desert",         center = Vector3.new(-1000, 45, -1620),  size = Vector2.new(500, 500) },
+    { name = "Middle Town",    center = Vector3.new(-670,  30, -1200),  size = Vector2.new(400, 500) },
+    { name = "Snow Island",    center = Vector3.new(3000, 30, -2000),   size = Vector2.new(450, 450) },
+    { name = "Marine Ford",    center = Vector3.new(-400, 15, -3300),   size = Vector2.new(400, 400) },
+    { name = "Colosseum",      center = Vector3.new(-1500, 30, -1500),  size = Vector2.new(300, 300) },
+    { name = "Magma Village",  center = Vector3.new(-5000, 300, -1500), size = Vector2.new(600, 600) },
+    { name = "Prison",         center = Vector3.new(5000, 200, -1500),  size = Vector2.new(500, 500) },
+    { name = "Sky Island",     center = Vector3.new(-4000, 400, -3000), size = Vector2.new(700, 700) },
+}
+
+-- ============================================================
+-- UI (dùng PlayerGui → ổn định với Arceus X Neo)
+-- ============================================================
+pcall(function()
+    local old = CoreGui:FindFirstChild("ChestFarm_RM") or PG:FindFirstChild("ChestFarm_RM")
+    if old then old:Destroy() end
+end)
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "ChestFarm_RM_Neo"
+Gui.ResetOnSpawn = false
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Gui.DisplayOrder = 999
+Gui.IgnoreGuiInset = true
+Gui.Parent = PG   -- PlayerGui an toàn hơn CoreGui trên mobile
+
+-- ============================================================
+-- MAIN FRAME
+-- ============================================================
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0, 440, 0, 400)
+Main.Position = UDim2.new(0.5, -220, 0.5, -200)
+Main.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Draggable = true
+Main.Parent = Gui
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Color3.fromRGB(90, 130, 255)
+Stroke.Thickness = 1.5
+Stroke.Parent = Main
+
+-- Header
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 38)
+Header.BackgroundColor3 = Color3.fromRGB(30, 30, 42)
+Header.Parent = Main
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -90, 1, 0)
+Title.Position = UDim2.new(0, 15, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "🎁 Chest Farm S1 (Neo)"
+Title.TextColor3 = Color3.fromRGB(230, 230, 255)
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 30, 0, 30)
+MinBtn.Position = UDim2.new(1, -70, 0, 4)
+MinBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 85)
+MinBtn.Text = "—"
+MinBtn.TextColor3 = Color3.new(1, 1, 1)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 14
+MinBtn.Parent = Header
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+CloseBtn.Position = UDim2.new(1, -36, 0, 4)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+CloseBtn.Text = "✕"
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 14
+CloseBtn.Parent = Header
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+-- TabBar
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -20, 0, 34)
+TabBar.Position = UDim2.new(0, 10, 0, 44)
+TabBar.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+TabBar.Parent = Main
+Instance.new("UICorner", TabBar).CornerRadius = UDim.new(0, 6)
+
+local TabList = Instance.new("Frame")
+TabList.Size = UDim2.new(1, -8, 1, -8)
+TabList.Position = UDim2.new(0, 4, 0, 4)
+TabList.BackgroundTransparency = 1
+TabList.Parent = TabBar
+local TL = Instance.new("UIListLayout")
+TL.FillDirection = Enum.FillDirection.Horizontal
+TL.Padding = UDim.new(0, 4)
+TL.Parent = TabList
+
+-- Content
+local Content = Instance.new("Frame")
+Content.Size = UDim2.new(1, -20, 1, -100)
+Content.Position = UDim2.new(0, 10, 0, 86)
+Content.BackgroundColor3 = Color3.fromRGB(25, 25, 33)
+Content.ClipsDescendants = true
+Content.Parent = Main
+Instance.new("UICorner", Content).CornerRadius = UDim.new(0, 6)
+
+local Tabs = {}
+local function CreateTab(name)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 100, 1, 0)
+    b.BackgroundColor3 = Color3.fromRGB(45, 45, 62)
+    b.Text = name
+    b.TextColor3 = Color3.fromRGB(200, 200, 220)
+    b.Font = Enum.Font.GothamSemibold
+    b.TextSize = 12
+    b.Parent = TabList
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+
+    local p = Instance.new("ScrollingFrame")
+    p.Size = UDim2.new(1, 0, 1, 0)
+    p.BackgroundTransparency = 1
+    p.BorderSizePixel = 0
+    p.ScrollBarThickness = 4
+    p.CanvasSize = UDim2.new(0, 0, 0, 0)
+    p.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    p.Visible = false
+    p.Parent = Content
+    local l = Instance.new("UIListLayout")
+    l.Padding = UDim.new(0, 8)
+    l.Parent = p
+    local pad = Instance.new("UIPadding")
+    pad.PaddingLeft = UDim.new(0, 10)
+    pad.PaddingRight = UDim.new(0, 10)
+    pad.PaddingTop = UDim.new(0, 10)
+    pad.PaddingBottom = UDim.new(0, 10)
+    pad.Parent = p
+
+    Tabs[name] = { Button = b, Page = p }
+    return Tabs[name]
+end
+
+local function SelectTab(name)
+    for n, t in pairs(Tabs) do
+        local a = (n == name)
+        t.Page.Visible = a
+        TweenService:Create(t.Button, TweenInfo.new(0.15), {
+            BackgroundColor3 = a and Color3.fromRGB(80, 130, 255) or Color3.fromRGB(45, 45, 62),
+            TextColor3 = a and Color3.new(1, 1, 1) or Color3.fromRGB(200, 200, 220),
+        }):Play()
+    end
+end
+
+local function MakeBtn(parent, text, color, cb)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 36)
+    b.BackgroundColor3 = color or Color3.fromRGB(80, 130, 255)
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.Parent = parent
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    b.MouseButton1Click:Connect(function()
+        pcall(cb)
+    end)
+    return b
+end
+
+local function MakeSlider(parent, text, min, max, def, cb)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, 48)
+    f.BackgroundTransparency = 1
+    f.Parent = parent
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 20)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text .. ": " .. def
+    lbl.TextColor3 = Color3.fromRGB(220, 220, 235)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 13
+    lbl.Parent = f
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(1, 0, 0, 8)
+    bar.Position = UDim2.new(0, 0, 0, 30)
+    bar.BackgroundColor3 = Color3.fromRGB(50, 50, 70)
+    bar.Parent = f
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new((def - min) / (max - min), 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(80, 130, 255)
+    fill.Parent = bar
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+    local drag = false
+    local function upd(x)
+        local r = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+        local v = math.floor(min + (max - min) * r + 0.5)
+        fill.Size = UDim2.new(r, 0, 1, 0)
+        lbl.Text = text .. ": " .. v
+        cb(v)
+    end
+    bar.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            drag = true; upd(i.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if drag and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            upd(i.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            drag = false
+        end
+    end)
+end
+
+local mainTab     = CreateTab("Farm")
+local islandTab   = CreateTab("Đảo")
+local settingsTab = CreateTab("Cài đặt")
+
+-- ============================================================
+-- FARM TAB
+-- ============================================================
+local StatusLbl = Instance.new("TextLabel")
+StatusLbl.Size = UDim2.new(1, 0, 0, 26)
+StatusLbl.BackgroundColor3 = Color3.fromRGB(30, 30, 42)
+StatusLbl.Text = "● Chờ lệnh..."
+StatusLbl.TextColor3 = Color3.fromRGB(255, 200, 80)
+StatusLbl.Font = Enum.Font.GothamSemibold
+StatusLbl.TextSize = 12
+StatusLbl.Parent = mainTab.Page
+Instance.new("UICorner", StatusLbl).CornerRadius = UDim.new(0, 5)
+
+local ToggleBtn = MakeBtn(mainTab.Page, "▶ BẮT ĐẦU FARM", Color3.fromRGB(80, 200, 120), function()
+    State.Running = not State.Running
+    if State.Running then
+        State.Started = tick()
+        ToggleBtn.Text = "⏸ DỪNG"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 80, 80)
+        StatusLbl.Text = "● Đang farm..."
+        StatusLbl.TextColor3 = Color3.fromRGB(80, 220, 120)
+    else
+        ToggleBtn.Text = "▶ BẮT ĐẦU FARM"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(80, 200, 120)
+        StatusLbl.Text = "● Đã dừng"
+        StatusLbl.TextColor3 = Color3.fromRGB(255, 200, 80)
+    end
+end)
+
+local ScanBtn = MakeBtn(mainTab.Page, "🔍 QUÉT TOÀN BỘ RƯƠNG (đảo)", Color3.fromRGB(150, 110, 255), function()
+    StatusLbl.Text = "● Đang quét rương toàn bản đồ..."
+    task.spawn(function()
+        local ok, err = pcall(scanAllIslands)
+        if ok then
+            StatusLbl.Text = string.format("● Đã quét xong: %d rương", State.TotalChestCount)
+        else
+            StatusLbl.Text = "● Lỗi quét: " .. tostring(err)
+        end
+    end)
+end)
+
+local StatsLbl = Instance.new("TextLabel")
+StatsLbl.Size = UDim2.new(1, 0, 0, 90)
+StatsLbl.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+StatsLbl.Text = "Rương đã nhặt: 0\nTổng rương tìm thấy: 0\nĐảo đang farm: -\nThời gian: 00:00"
+StatsLbl.TextColor3 = Color3.fromRGB(200, 200, 220)
+StatsLbl.TextXAlignment = Enum.TextXAlignment.Left
+StatsLbl.TextYAlignment = Enum.TextYAlignment.Top
+StatsLbl.Font = Enum.Font.Gotham
+StatsLbl.TextSize = 12
+StatsLbl.TextWrapped = true
+StatsLbl.Parent = mainTab.Page
+Instance.new("UICorner", StatsLbl).CornerRadius = UDim.new(0, 5)
+local statPad = Instance.new("UIPadding")
+statPad.PaddingLeft = UDim.new(0, 8)
+statPad.PaddingTop = UDim.new(0, 6)
+statPad.Parent = StatsLbl
+
+MakeBtn(mainTab.Page, "✈️ TEST FLY (bay thử 60m)", Color3.fromRGB(100, 150, 255), function()
+    local root = getRoot()
+    if not root then return end
+    startFly(root.Position + Vector3.new(0, 60, 0))
+    task.wait(1.5)
+    stopFly()
+end)
+
+MakeBtn(mainTab.Page, "♻️ RESET BỘ NHỚ RƯƠNG", Color3.fromRGB(200, 140, 50), function()
+    State.ProcessedChests = {}
+    State.Collected = 0
+    StatusLbl.Text = "● Đã reset bộ nhớ rương"
+    updateStats()
+end)
+
+-- ============================================================
+-- ISLAND TAB
+-- ============================================================
+local IslandList = Instance.new("Frame")
+IslandList.Size = UDim2.new(1, 0, 0, 10)
+IslandList.BackgroundTransparency = 1
+IslandList.AutomaticSize = Enum.AutomaticSize.Y
+IslandList.Parent = islandTab.Page
+local IL = Instance.new("UIListLayout")
+IL.Padding = UDim.new(0, 4)
+IL.Parent = IslandList
+
+local IslandRows = {}
+for _, info in ipairs(ISLANDS) do
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 34)
+    row.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
+    row.Parent = IslandList
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+
+    local name = Instance.new("TextLabel")
+    name.Size = UDim2.new(1, -110, 1, 0)
+    name.Position = UDim2.new(0, 10, 0, 0)
+    name.BackgroundTransparency = 1
+    name.Text = info.name
+    name.TextColor3 = Color3.fromRGB(220, 220, 240)
+    name.TextXAlignment = Enum.TextXAlignment.Left
+    name.Font = Enum.Font.GothamSemibold
+    name.TextSize = 12
+    name.Parent = row
+
+    local count = Instance.new("TextLabel")
+    count.Size = UDim2.new(0, 80, 1, 0)
+    count.Position = UDim2.new(1, -90, 0, 0)
+    count.BackgroundTransparency = 1
+    count.Text = "0 rương"
+    count.TextColor3 = Color3.fromRGB(120, 220, 140)
+    count.TextXAlignment = Enum.TextXAlignment.Right
+    count.Font = Enum.Font.Gotham
+    count.TextSize = 11
+    count.Parent = row
+
+    IslandRows[info.name] = { Row = row, CountLbl = count }
+end
+
+-- ============================================================
+-- SETTINGS TAB
+-- ============================================================
+MakeSlider(settingsTab.Page, "Tốc độ bay", 50, 600, CONFIG.FlySpeed, function(v) CONFIG.FlySpeed = v end)
+MakeSlider(settingsTab.Page, "Bán kính quét", 200, 1500, CONFIG.ScanRadius, function(v) CONFIG.ScanRadius = v end)
+MakeSlider(settingsTab.Page, "Delay (ms)", 100, 1500, CONFIG.LoopDelay * 1000, function(v) CONFIG.LoopDelay = v / 1000 end)
+MakeSlider(settingsTab.Page, "Độ cao bay", 2, 50, CONFIG.FlyHeight, function(v) CONFIG.FlyHeight = v end)
+MakeSlider(settingsTab.Page, "Delay giữa đảo (ms)", 500, 3000, CONFIG.IslandScanDelay * 1000, function(v) CONFIG.IslandScanDelay = v / 1000 end)
+
+mainTab.Button.MouseButton1Click:Connect(function() SelectTab("Farm") end)
+islandTab.Button.MouseButton1Click:Connect(function() SelectTab("Đảo") end)
+settingsTab.Button.MouseButton1Click:Connect(function() SelectTab("Cài đặt") end)
+SelectTab("Farm")
+
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    Content.Visible = not minimized
+    TabBar.Visible = not minimized
+    Main.Size = minimized and UDim2.new(0, 440, 0, 38) or UDim2.new(0, 440, 0, 400)
+end)
+CloseBtn.MouseButton1Click:Connect(function()
+    State.Running = false
+    stopFly()
+    Gui:Destroy()
+end)
+
+-- ============================================================
+-- HELPERS
+-- ============================================================
+local function getChar()
+    local c = LP.Character
+    if c and c.Parent then return c end
+    return nil
+end
+
+local function getRoot()
+    local c = getChar()
+    if not c then return nil end
+    return c:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum()
+    local c = getChar()
+    if not c then return nil end
+    return c:FindFirstChildOfClass("Humanoid")
+end
+
+local function updateStats()
+    local mm = 0
+    local ss = 0
+    if State.Running and State.Started > 0 then
+        local passed = tick() - State.Started
+        mm = math.floor(passed / 60)
+        ss = math.floor(passed % 60)
+    end
+    StatsLbl.Text = string.format(
+        "Rương đã nhặt: %d\nTổng rương tìm thấy: %d\nĐảo đang farm: %s\nThời gian: %02d:%02d",
+        State.Collected,
+        State.TotalChestCount,
+        State.CurrentIsland or "-",
+        mm, ss
+    )
+    for name, row in pairs(IslandRows) do
+        local info = State.IslandData[name]
+        row.CountLbl.Text = string.format("%d rương", info and #info.chests or 0)
+    end
+end
+
+-- ============================================================
+-- FLY (BodyVelocity + BodyGyro — KHÔNG dùng CFrame.Set trực tiếp)
+-- ============================================================
+local FlyBV, FlyBG, FlyTarget
+local flyConn
+
+local function stopFly()
+    State.Flying = false
+    FlyTarget = nil
+    if FlyBV then pcall(function() FlyBV:Destroy() end); FlyBV = nil end
+    if FlyBG then pcall(function() FlyBG:Destroy() end); FlyBG = nil end
+    if flyConn then flyConn:Disconnect(); flyConn = nil end
+end
+
+local function startFly(targetPos)
+    local root = getRoot()
+    if not root then return end
+    stopFly()
+
+    FlyTarget = targetPos + Vector3.new(0, CONFIG.FlyHeight, 0)
+
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "ChestFarm_BV"
+    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    bv.Velocity = Vector3.zero
+    bv.Parent = root
+    FlyBV = bv
+
+    local bg = Instance.new("BodyGyro")
+    bg.Name = "ChestFarm_BG"
+    bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+    bg.P = 30000
+    bg.D = 500
+    bg.Parent = root
+    FlyBG = bg
+
+    State.Flying = true
+
+    -- Loop cập nhật velocity
+    flyConn = RunService.Heartbeat:Connect(function()
+        if not State.Flying or not FlyBV or not FlyTarget then return end
+        local r = getRoot()
+        if not r then return end
+        local diff = FlyTarget - r.Position
+        local dist = diff.Magnitude
+        if dist < 0.5 then
+            FlyBV.Velocity = Vector3.zero
+        elseif dist < CONFIG.ArriveDist then
+            FlyBV.Velocity = diff * 6
+        else
+            FlyBV.Velocity = diff.Unit * CONFIG.FlySpeed
+        end
+        -- giữ hướng ngang
+        bg.CFrame = CFrame.lookAt(Vector3.zero, Vector3.new(
+            math.cos(os.clock()*0.5), 0, math.sin(os.clock()*0.5)
+        ))
+    end)
+end
+
+-- ============================================================
+-- TÌM RƯƠNG (CHỈ QUÉT TÊN "Chest" / "chest")
+-- ============================================================
+local function isChestModel(obj)
+    if not obj:IsA("Model") then return false end
+    local n = obj.Name
+    return n == "Chest" or n == "chest" or n:match("^Chest") or n:match("^chest")
+end
+
+local function getChestPart(model)
+    local part = model.PrimaryPart
+        or model:FindFirstChild("Hitbox")
+        or model:FindFirstChildWhichIsA("BasePart")
+    return part
+end
+
+-- Quét 1 đảo; cache để không quét lại quá nhiều
+local function scanIslandByName(islandName)
+    local info = nil
+    for _, i in ipairs(ISLANDS) do
+        if i.name == islandName then info = i; break end
+    end
+    if not info then return {} end
+
+    local minX = info.center.X - info.size.X/2
+    local maxX = info.center.X + info.size.X/2
+    local minZ = info.center.Z - info.size.Y/2
+    local maxZ = info.center.Z + info.size.Y/2
+
+    local found = {}
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if isChestModel(obj) then
+            local part = getChestPart(obj)
+            if part then
+                local px, pz = part.Position.X, part.Position.Z
+                if px >= minX and px <= maxX and pz >= minZ and pz <= maxZ then
+                    table.insert(found, {
+                        Model = obj,
+                        Part  = part,
+                        Pos   = part.Position,
+                        PosCheck = Vector3.new(px, part.Position.Y, pz),
+                        Island = islandName,
+                    })
+                end
+            end
+        end
+        task.wait()  -- yield nhẹ → chống crash
+    end
+    return found
+end
+
+-- Quét tất cả đảo (dùng nút "Quét")
+function scanAllIslands()
+    local total = 0
+    local data = {}
+    for _, info in ipairs(ISLANDS) do
+        local list = scanIslandByName(info.name)
+        data[info.name] = { chests = list }
+        total += #list
+        State.IslandData = data
+        updateStats()
+        task.wait(CONFIG.IslandScanDelay)  -- delay chống lag
+    end
+    State.TotalChestCount = total
+    updateStats()
+end
+
+-- ============================================================
+-- MỞ RƯƠNG (ProximityPrompt + fallback ClickDetector)
+-- ============================================================
+local function openChest(chest)
+    local model = chest.Model
+    if not model or not model.Parent then return false end
+
+    -- Cách 1: ProximityPrompt
+    local prompt = model:FindFirstChildWhichIsA("ProximityPrompt", true)
+    if not prompt then
+        -- thử đệ quy con cháu
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("ProximityPrompt") then prompt = d; break end
+        end
+    end
+
+    if prompt then
+        local ok = pcall(function()
+            local old = prompt.HoldDuration
+            prompt.HoldDuration = 0
+            prompt:InputHoldBegin()
+            task.wait(0.08)
+            prompt:InputHoldEnd()
+            task.wait(0.05)
+            prompt.HoldDuration = old
+        end)
+        return ok
+    end
+
+    -- Cách 2: ClickDetector
+    local cd = model:FindFirstChildWhichIsA("ClickDetector", true)
+    if not cd then
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("ClickDetector") then cd = d; break end
+        end
+    end
+    if cd then
+        return pcall(function()
+            fireclickdetector(cd)
+        end)
+    end
+
+    return false
+end
+
+-- ============================================================
+-- VÒNG LẶP CHÍNH (Farm theo đảo, đảo gần nhất trước)
+-- ============================================================
+local mainLoopThread
+
+local function getSortedIslands()
+    local root = getRoot()
+    if not root then return {} end
+    local myPos = root.Position
+    local arr = {}
+    for _, info in ipairs(ISLANDS) do
+        local d = (info.center - myPos).Magnitude
+        table.insert(arr, { info = info, dist = d })
+    end
+    table.sort(arr, function(a, b) return a.dist < b.dist end)
+    return arr
+end
+
+local function farmIsland(islandName)
+    -- Quét đảo
+    local list = scanIslandByName(islandName)
+    State.IslandData[islandName] = { chests = list }
+    State.CurrentIsland = islandName
+    updateStats()
+
+    if #list == 0 then return end
+
+    -- Lọc rương chưa nhặt
+    local need = {}
+    for _, c in ipairs(list) do
+        if not State.ProcessedChests[c.Model] then
+            table.insert(need, c)
+        end
+    end
+    table.sort(need, function(a, b)
+        local r = getRoot()
+        if not r then return false end
+        return (a.Pos - r.Position).Magnitude < (b.Pos - r.Position).Magnitude
+    end)
+
+    for i, chest in ipairs(need) do
+        if not State.Running then return end
+        if #need > CONFIG.MaxChestsPerIsland and i > CONFIG.MaxChestsPerIsland then break end
+
+        if chest.Model.Parent then
+            StatusLbl.Text = string.format("● [%s] %d/%d", islandName, i, #need)
+            startFly(chest.Pos)
+
+            -- Chờ tới nơi
+            local t0 = tick()
+            while State.Flying and tick() - t0 < CONFIG.MaxFlyTime do
+                local r = getRoot()
+                if not r then break end
+                if (r.Position - chest.Pos).Magnitude <= CONFIG.ArriveDist then break end
+                task.wait(0.05)
+                if not State.Running then break end
+            end
+
+            stopFly()
+
+            -- Mở rương
+            local ok = openChest(chest)
+            if ok then
+                State.ProcessedChests[chest.Model] = true
+                State.Collected += 1
+                updateStats()
+            end
+            task.wait(0.15)
+        end
+    end
+end
+
+-- Chạy farm loop
+local function startFarmLoop()
+    if mainLoopThread then task.cancel(mainLoopThread) end
+    mainLoopThread = task.spawn(function()
+        while State.Running and Gui.Parent do
+            local sorted = getSortedIslands()
+            for _, entry in ipairs(sorted) do
+                if not State.Running or not Gui.Parent then break end
+                farmIsland(entry.info.name)
+                if not State.Running then break end
+            end
+            -- hết 1 vòng → nếu còn farm tiếp, chờ 1 chút
+            task.wait(1)
+        end
+    end)
+end
+
+-- Khi bấm BẮT ĐẦU, chạy loop
+local originalToggleCb = ToggleBtn.MouseButton1Click
+ToggleBtn.MouseButton1Click:Connect(function()
+    if State.Running then
+        startFarmLoop()
+    else
+        if mainLoopThread then pcall(task.cancel, mainLoopThread); mainLoopThread = nil end
+        stopFly()
+    end
+end)
+
+-- ============================================================
+-- CẬP NHẬT UI MỖI 0.5S
+-- ============================================================
+task.spawn(function()
+    while Gui.Parent do
+        task.wait(0.5)
+        pcall(updateStats)
+    end
+end)
+
+-- ============================================================
+-- CHỐNG CRASH: dọn memory định kỳ
+-- ============================================================
+task.spawn(function()
+    while Gui.Parent do
+        task.wait(15)
+        pcall(function() collectgarbage("collect") end)
+    end
+end)
+
+-- ============================================================
+-- STARTUP PRINT
+-- ============================================================
+print("==============================================")
+print("🎁 Auto Chest Farm - Blox Fruits Sea 1")
+print("📱 Optimized cho Arceus X Neo")
+print("✈️ Fly → Nhặt rương tự động (có bộ nhớ)")
+print("==============================================")
+print("👉 Tab Farm → BẮT ĐẦU FARM")
+print("👉 Tab Đảo → xem số rương từng đảo")
+print("👉 Nếu không thấy rương: tab Đảo → bấm QUÉT trước")
+print("==============================================")
