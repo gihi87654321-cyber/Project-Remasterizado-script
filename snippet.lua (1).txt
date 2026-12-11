@@ -1,0 +1,483 @@
+--[[ Project Remasterized - Chest Farm S1 (Neo) ]]
+
+local P=game:GetService("Players")
+local R=game:GetService("RunService")
+local T=game:GetService("TweenService")
+local U=game:GetService("UserInputService")
+local W=game:GetService("Workspace")
+local LP=P.LocalPlayer
+local PG=LP:WaitForChild("PlayerGui",30)
+
+local CFG={speed=220,height=6,arrive=10,radius=1200,delay=0.3,maxtime=7}
+
+local ISL={
+ {n="Fountain City",p=Vector3.new(-1090,30,-3350),s=Vector2.new(450,450)},
+ {n="Pirate Village",p=Vector3.new(-1200,25,-2870),s=Vector2.new(450,550)},
+ {n="Jungle",p=Vector3.new(-1450,40,-2020),s=Vector2.new(400,550)},
+ {n="Marine Fort",p=Vector3.new(-1600,60,-1680),s=Vector2.new(350,350)},
+ {n="Desert",p=Vector3.new(-1000,45,-1620),s=Vector2.new(550,550)},
+ {n="Middle Town",p=Vector3.new(-670,30,-1200),s=Vector2.new(450,550)},
+ {n="Snow Island",p=Vector3.new(3000,30,-2000),s=Vector2.new(500,500)},
+ {n="Marine Ford",p=Vector3.new(-400,15,-3300),s=Vector2.new(450,450)},
+ {n="Colosseum",p=Vector3.new(-1500,30,-1500),s=Vector2.new(350,350)},
+ {n="Magma Village",p=Vector3.new(-5000,300,-1500),s=Vector2.new(650,650)},
+ {n="Prison",p=Vector3.new(5000,200,-1500),s=Vector2.new(550,550)},
+ {n="Sky Island",p=Vector3.new(-4000,400,-3000),s=Vector2.new(750,750)},
+}
+
+local S={on=false,fly=false,got=0,start=0,isl="-",done={},data={},total=0}
+
+-- UI
+pcall(function()
+ local o=PG:FindFirstChild("CFNeo") or game:GetService("CoreGui"):FindFirstChild("CFNeo")
+ if o then o:Destroy() end
+end)
+
+local G=Instance.new("ScreenGui")
+G.Name="CFNeo"
+G.ResetOnSpawn=false
+G.DisplayOrder=999
+G.IgnoreGuiInset=true
+G.Parent=PG
+
+local Mn=Instance.new("Frame")
+Mn.Size=UDim2.new(0,400,0,400)
+Mn.Position=UDim2.new(0.5,-200,0.5,-200)
+Mn.BackgroundColor3=Color3.fromRGB(18,18,24)
+Mn.BorderSizePixel=0
+Mn.Active=true
+Mn.Draggable=true
+Mn.Parent=G
+Instance.new("UICorner",Mn).CornerRadius=UDim.new(0,10)
+local Str=Instance.new("UIStroke",Mn)
+Str.Color=Color3.fromRGB(90,130,255)
+Str.Thickness=1.5
+
+local Hd=Instance.new("Frame",Mn)
+Hd.Size=UDim2.new(1,0,0,38)
+Hd.BackgroundColor3=Color3.fromRGB(30,30,42)
+Instance.new("UICorner",Hd).CornerRadius=UDim.new(0,10)
+
+local Tt=Instance.new("TextLabel",Hd)
+Tt.Size=UDim2.new(1,-90,1,0)
+Tt.Position=UDim2.new(0,15,0,0)
+Tt.BackgroundTransparency=1
+Tt.Text="🎁 Chest Farm — Project Remasterized"
+Tt.TextColor3=Color3.fromRGB(230,230,255)
+Tt.TextXAlignment=Enum.TextXAlignment.Left
+Tt.Font=Enum.Font.GothamBold
+Tt.TextSize=13
+
+local Mb=Instance.new("TextButton",Hd)
+Mb.Size=UDim2.new(0,30,0,30)
+Mb.Position=UDim2.new(1,-70,0,4)
+Mb.BackgroundColor3=Color3.fromRGB(60,60,85)
+Mb.Text="—"
+Mb.TextColor3=Color3.new(1,1,1)
+Mb.Font=Enum.Font.GothamBold
+Mb.TextSize=14
+Instance.new("UICorner",Mb).CornerRadius=UDim.new(0,6)
+
+local Cb=Instance.new("TextButton",Hd)
+Cb.Size=UDim2.new(0,30,0,30)
+Cb.Position=UDim2.new(1,-36,0,4)
+Cb.BackgroundColor3=Color3.fromRGB(200,60,60)
+Cb.Text="✕"
+Cb.TextColor3=Color3.new(1,1,1)
+Cb.Font=Enum.Font.GothamBold
+Cb.TextSize=14
+Instance.new("UICorner",Cb).CornerRadius=UDim.new(0,6)
+
+local Tb=Instance.new("Frame",Mn)
+Tb.Size=UDim2.new(1,-20,0,34)
+Tb.Position=UDim2.new(0,10,0,44)
+Tb.BackgroundColor3=Color3.fromRGB(28,28,38)
+Instance.new("UICorner",Tb).CornerRadius=UDim.new(0,6)
+
+local Tl=Instance.new("Frame",Tb)
+Tl.Size=UDim2.new(1,-8,1,-8)
+Tl.Position=UDim2.new(0,4,0,4)
+Tl.BackgroundTransparency=1
+local Tll=Instance.new("UIListLayout",Tl)
+Tll.FillDirection=Enum.FillDirection.Horizontal
+Tll.Padding=UDim.new(0,4)
+
+local Ctn=Instance.new("Frame",Mn)
+Ctn.Size=UDim2.new(1,-20,1,-100)
+Ctn.Position=UDim2.new(0,10,0,86)
+Ctn.BackgroundColor3=Color3.fromRGB(25,25,33)
+Ctn.ClipsDescendants=true
+Instance.new("UICorner",Ctn).CornerRadius=UDim.new(0,6)
+
+local Tabs={}
+local function newTab(name)
+ local b=Instance.new("TextButton",Tl)
+ b.Size=UDim2.new(0,100,1,0)
+ b.BackgroundColor3=Color3.fromRGB(45,45,62)
+ b.Text=name
+ b.TextColor3=Color3.fromRGB(200,200,220)
+ b.Font=Enum.Font.GothamSemibold
+ b.TextSize=12
+ Instance.new("UICorner",b).CornerRadius=UDim.new(0,5)
+ local p=Instance.new("ScrollingFrame",Ctn)
+ p.Size=UDim2.new(1,0,1,0)
+ p.BackgroundTransparency=1
+ p.BorderSizePixel=0
+ p.ScrollBarThickness=4
+ p.CanvasSize=UDim2.new(0,0,0,0)
+ p.AutomaticCanvasSize=Enum.AutomaticSize.Y
+ p.Visible=false
+ local l=Instance.new("UIListLayout",p)
+ l.Padding=UDim.new(0,8)
+ local pad=Instance.new("UIPadding",p)
+ pad.PaddingLeft=UDim.new(0,10)
+ pad.PaddingRight=UDim.new(0,10)
+ pad.PaddingTop=UDim.new(0,10)
+ pad.PaddingBottom=UDim.new(0,10)
+ Tabs[name]={b=b,p=p}
+ return Tabs[name]
+end
+
+local function sel(name)
+ for n,t in pairs(Tabs) do
+  local a=(n==name)
+  t.p.Visible=a
+  T:Create(t.b,TweenInfo.new(0.15),{
+   BackgroundColor3=a and Color3.fromRGB(80,130,255) or Color3.fromRGB(45,45,62),
+   TextColor3=a and Color3.new(1,1,1) or Color3.fromRGB(200,200,220)
+  }):Play()
+ end
+end
+
+local function btn(parent,text,col,cb)
+ local b=Instance.new("TextButton",parent)
+ b.Size=UDim2.new(1,0,0,36)
+ b.BackgroundColor3=col or Color3.fromRGB(80,130,255)
+ b.Text=text
+ b.TextColor3=Color3.new(1,1,1)
+ b.Font=Enum.Font.GothamBold
+ b.TextSize=13
+ Instance.new("UICorner",b).CornerRadius=UDim.new(0,6)
+ b.MouseButton1Click:Connect(function() pcall(cb) end)
+ return b
+end
+
+local fT=newTab("Farm")
+local iT=newTab("Đảo")
+local sT=newTab("Cài đặt")
+
+local St=Instance.new("TextLabel",fT.p)
+St.Size=UDim2.new(1,0,0,26)
+St.BackgroundColor3=Color3.fromRGB(30,30,42)
+St.Text="● Chờ lệnh..."
+St.TextColor3=Color3.fromRGB(255,200,80)
+St.Font=Enum.Font.GothamSemibold
+St.TextSize=12
+Instance.new("UICorner",St).CornerRadius=UDim.new(0,5)
+
+local Tg=btn(fT.p,"▶ BẮT ĐẦU FARM",Color3.fromRGB(80,200,120),function()
+ S.on=not S.on
+ if S.on then
+  S.start=tick()
+  Tg.Text="⏸ DỪNG"
+  Tg.BackgroundColor3=Color3.fromRGB(200,80,80)
+  St.Text="● Đang farm..."
+  St.TextColor3=Color3.fromRGB(80,220,120)
+ else
+  Tg.Text="▶ BẮT ĐẦU FARM"
+  Tg.BackgroundColor3=Color3.fromRGB(80,200,120)
+  St.Text="● Đã dừng"
+  St.TextColor3=Color3.fromRGB(255,200,80)
+ end
+end)
+
+local Sc=Instance.new("TextLabel",fT.p)
+Sc.Size=UDim2.new(1,0,0,90)
+Sc.BackgroundColor3=Color3.fromRGB(28,28,38)
+Sc.Text="Rương đã nhặt: 0\nTổng tìm thấy: 0\nĐảo: -\nThời gian: 00:00"
+Sc.TextColor3=Color3.fromRGB(200,200,220)
+Sc.TextXAlignment=Enum.TextXAlignment.Left
+Sc.TextYAlignment=Enum.TextYAlignment.Top
+Sc.Font=Enum.Font.Gotham
+Sc.TextSize=12
+Sc.TextWrapped=true
+Instance.new("UICorner",Sc).CornerRadius=UDim.new(0,5)
+local sp=Instance.new("UIPadding",Sc)
+sp.PaddingLeft=UDim.new(0,8)
+sp.PaddingTop=UDim.new(0,6)
+
+btn(fT.p,"♻️ RESET BỘ NHỚ",Color3.fromRGB(200,140,50),function()
+ S.done={}
+ S.got=0
+ St.Text="● Đã reset"
+ pcall(UUI)
+end)
+
+local ILst=Instance.new("Frame",iT.p)
+ILst.Size=UDim2.new(1,0,0,10)
+ILst.BackgroundTransparency=1
+ILst.AutomaticSize=Enum.AutomaticSize.Y
+local ILl=Instance.new("UIListLayout",ILst)
+ILl.Padding=UDim.new(0,4)
+
+local Rows={}
+for _,info in ipairs(ISL) do
+ local row=Instance.new("Frame",ILst)
+ row.Size=UDim2.new(1,0,0,32)
+ row.BackgroundColor3=Color3.fromRGB(32,32,44)
+ Instance.new("UICorner",row).CornerRadius=UDim.new(0,5)
+ local nm=Instance.new("TextLabel",row)
+ nm.Size=UDim2.new(1,-110,1,0)
+ nm.Position=UDim2.new(0,10,0,0)
+ nm.BackgroundTransparency=1
+ nm.Text=info.n
+ nm.TextColor3=Color3.fromRGB(220,220,240)
+ nm.TextXAlignment=Enum.TextXAlignment.Left
+ nm.Font=Enum.Font.GothamSemibold
+ nm.TextSize=12
+ local cn=Instance.new("TextLabel",row)
+ cn.Size=UDim2.new(0,90,1,0)
+ cn.Position=UDim2.new(1,-100,0,0)
+ cn.BackgroundTransparency=1
+ cn.Text="0 rương"
+ cn.TextColor3=Color3.fromRGB(120,220,140)
+ cn.TextXAlignment=Enum.TextXAlignment.Right
+ cn.Font=Enum.Font.Gotham
+ cn.TextSize=11
+ Rows[info.n]=cn
+end
+
+local function sld(parent,text,mn,mx,def,cb)
+ local f=Instance.new("Frame",parent)
+ f.Size=UDim2.new(1,0,0,48)
+ f.BackgroundTransparency=1
+ local lbl=Instance.new("TextLabel",f)
+ lbl.Size=UDim2.new(1,0,0,20)
+ lbl.BackgroundTransparency=1
+ lbl.Text=text..": "..def
+ lbl.TextColor3=Color3.fromRGB(220,220,235)
+ lbl.TextXAlignment=Enum.TextXAlignment.Left
+ lbl.Font=Enum.Font.Gotham
+ lbl.TextSize=13
+ local bar=Instance.new("Frame",f)
+ bar.Size=UDim2.new(1,0,0,8)
+ bar.Position=UDim2.new(0,0,0,30)
+ bar.BackgroundColor3=Color3.fromRGB(50,50,70)
+ Instance.new("UICorner",bar).CornerRadius=UDim.new(1,0)
+ local fill=Instance.new("Frame",bar)
+ fill.Size=UDim2.new((def-mn)/(mx-mn),0,1,0)
+ fill.BackgroundColor3=Color3.fromRGB(80,130,255)
+ Instance.new("UICorner",fill).CornerRadius=UDim.new(1,0)
+ local drag=false
+ local function upd(x)
+  local r=math.clamp((x-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1)
+  local v=math.floor(mn+(mx-mn)*r+0.5)
+  fill.Size=UDim2.new(r,0,1,0)
+  lbl.Text=text..": "..v
+  cb(v)
+ end
+ bar.InputBegan:Connect(function(i)
+  if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+   drag=true;upd(i.Position.X)
+  end
+ end)
+ U.InputChanged:Connect(function(i)
+  if drag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+   upd(i.Position.X)
+  end
+ end)
+ U.InputEnded:Connect(function(i)
+  if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+   drag=false
+  end
+ end)
+end
+
+sld(sT.p,"Tốc độ bay",50,600,CFG.speed,function(v) CFG.speed=v end)
+sld(sT.p,"Bán kính quét",200,1500,CFG.radius,function(v) CFG.radius=v end)
+sld(sT.p,"Delay (ms)",100,1500,CFG.delay*1000,function(v) CFG.delay=v/1000 end)
+sld(sT.p,"Độ cao bay",2,50,CFG.height,function(v) CFG.height=v end)
+
+fT.b.MouseButton1Click:Connect(function() sel("Farm") end)
+iT.b.MouseButton1Click:Connect(function() sel("Đảo") end)
+sT.b.MouseButton1Click:Connect(function() sel("Cài đặt") end)
+sel("Farm")
+
+local mini=false
+Mb.MouseButton1Click:Connect(function()
+ mini=not mini
+ Ctn.Visible=not mini
+ Tb.Visible=not mini
+ Mn.Size=mini and UDim2.new(0,400,0,38) or UDim2.new(0,400,0,400)
+end)
+
+-- helpers
+local function char() local c=LP.Character;if c and c.Parent then return c end end
+local function root()
+ local c=char();if not c then return nil end
+ return c:FindFirstChild("HumanoidRootPart")
+end
+
+function UUI()
+ local mm,ss=0,0
+ if S.on and S.start>0 then
+  local ps=tick()-S.start
+  mm=math.floor(ps/60);ss=math.floor(ps%60)
+ end
+ Sc.Text=string.format("Rương đã nhặt: %d\nTổng tìm thấy: %d\nĐảo: %s\nThời gian: %02d:%02d",
+  S.got,S.total,S.isl,mm,ss)
+ for n,c in pairs(Rows) do
+  local d=S.data[n]
+  c.Text=string.format("%d rương",d and #d or 0)
+ end
+end
+updateUI=UUI
+
+-- fly với Tween (giống Project Remastered)
+local flyTh
+local function flyTo(pos)
+ local r=root()
+ if not r then return end
+ local d=(r.Position-pos).Magnitude
+ local t=d/CFG.speed
+ if t<0.15 then t=0.15 end
+ if t>8 then t=8 end
+ local tgt=CFrame.new(pos+Vector3.new(0,CFG.height,0))
+ S.fly=true
+ local tw=T:Create(r,TweenInfo.new(t,Enum.EasingStyle.Linear),{CFrame=tgt})
+ tw:Play()
+ tw.Completed:Wait()
+ S.fly=false
+end
+
+-- scan tổng
+local function isChest(m)
+ if not m:IsA("Model") then return false end
+ local n=m.Name
+ return n=="Chest" or n=="chest" or n:sub(1,5)=="Chest" or n:sub(1,5)=="chest"
+end
+
+local function part(m)
+ return m.PrimaryPart or m:FindFirstChild("Hitbox") or m:FindFirstChildWhichIsA("BasePart")
+end
+
+local function scanIsl(name)
+ local info
+ for _,i in ipairs(ISL) do if i.n==name then info=i;break end end
+ if not info then return {} end
+ local mx1,mx2=info.p.X-info.s.X/2,info.p.X+info.s.X/2
+ local mz1,mz2=info.p.Z-info.s.Y/2,info.p.Z+info.s.Y/2
+ local found={}
+ for _,o in ipairs(W:GetChildren()) do
+  if isChest(o) then
+   local pt=part(o)
+   if pt then
+    local px,pz=pt.Position.X,pt.Position.Z
+    if px>=mx1 and px<=mx2 and pz>=mz1 and pz<=mz2 then
+     table.insert(found,{M=o,P=pt,Pos=pt.Position,I=name})
+    end
+   end
+  end
+  task.wait()
+ end
+ return found
+end
+
+-- open
+local function open(c)
+ local m=c.M
+ if not m or not m.Parent then return false end
+ local pr=m:FindFirstChildWhichIsA("ProximityPrompt",true)
+ if pr then
+  return pcall(function()
+   local o=pr.HoldDuration
+   pr.HoldDuration=0
+   pr:InputHoldBegin()
+   task.wait(0.08)
+   pr:InputHoldEnd()
+   task.wait(0.05)
+   pr.HoldDuration=o
+  end)
+ end
+ local cd=m:FindFirstChildWhichIsA("ClickDetector",true)
+ if cd then return pcall(function() fireclickdetector(cd) end) end
+ return false
+end
+
+-- loop
+local farmT
+local function sorted()
+ local r=root()
+ if not r then return {} end
+ local a={}
+ for _,i in ipairs(ISL) do
+  table.insert(a,{i=i,d=(i.p-r.Position).Magnitude})
+ end
+ table.sort(a,function(x,y) return x.d<y.d end)
+ return a
+end
+
+local function farmIsl(name)
+ local list=scanIsl(name)
+ S.data[name]=list
+ S.isl=name
+ UUI()
+ if #list==0 then return end
+ local need={}
+ for _,c in ipairs(list) do
+  if not S.done[c.M] then table.insert(need,c) end
+ end
+ local r=root()
+ if r then
+  table.sort(need,function(a,b) return (a.Pos-r.Position).Magnitude<(b.Pos-r.Position).Magnitude end)
+ end
+ for i,ch in ipairs(need) do
+  if not S.on then return end
+  if ch.M.Parent then
+   St.Text=string.format("● [%s] %d/%d",name,i,#need)
+   flyTo(ch.Pos)
+   if open(ch) then
+    S.done[ch.M]=true
+    S.got=S.got+1
+    UUI()
+   end
+   task.wait(0.15)
+  end
+ end
+end
+
+local function startLoop()
+ if farmT then pcall(task.cancel,farmT) end
+ farmT=task.spawn(function()
+  while S.on and G.Parent do
+   for _,e in ipairs(sorted()) do
+    if not S.on or not G.Parent then break end
+    farmIsl(e.i.n)
+   end
+   task.wait(1)
+  end
+ end)
+end
+
+Tg.MouseButton1Click:Connect(function()
+ if S.on then startLoop()
+ else
+  if farmT then pcall(task.cancel,farmT); farmT=nil end
+ end
+end)
+
+Cb.MouseButton1Click:Connect(function()
+ S.on=false
+ pcall(function() if farmT then task.cancel(farmT) end end)
+ G:Destroy()
+end)
+
+task.spawn(function()
+ while G.Parent do task.wait(0.5); pcall(UUI) end
+end)
+
+task.spawn(function()
+ while G.Parent do task.wait(15); pcall(function() collectgarbage("collect") end) end
+end)
+
+print("🎁 Chest Farm S1 loaded — bấm BẮT ĐẦU FARM")
