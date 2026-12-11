@@ -1,0 +1,144 @@
+-- ========= UI =========
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+
+-- Xóa UI cũ nếu có (tránh trùng khi chạy lại)
+local old = player:WaitForChild("PlayerGui"):FindFirstChild("AutoFarmChestUI")
+if old then old:Destroy() end
+
+-- Tạo ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "AutoFarmChestUI"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- Nút Tab (mở/đóng UI)
+local tab = Instance.new("TextButton")
+tab.Name = "TabButton"
+tab.Size = UDim2.new(0, 120, 0, 36)
+tab.Position = UDim2.new(0, 10, 0.5, -18)
+tab.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+tab.TextColor3 = Color3.fromRGB(255, 255, 255)
+tab.Font = Enum.Font.GothamBold
+tab.TextSize = 14
+tab.Text = "⚙ Chest Farm"
+tab.BorderSizePixel = 0
+tab.Parent = gui
+Instance.new("UICorner", tab).CornerRadius = UDim.new(0, 8)
+
+-- Khung chính UI
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.new(0, 220, 0, 120)
+frame.Position = UDim2.new(0, 10, 0.5, 30)
+frame.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+frame.BorderSizePixel = 0
+frame.Visible = true
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+
+-- Tiêu đề
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 32)
+title.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.Text = "Auto Farm Chest"
+title.BorderSizePixel = 0
+title.Parent = frame
+Instance.new("UICorner", title).CornerRadius = UDim.new(0, 10)
+
+-- Nút "Auto Farm Chest"
+local farmBtn = Instance.new("TextButton")
+farmBtn.Name = "FarmButton"
+farmBtn.Size = UDim2.new(1, -20, 0, 44)
+farmBtn.Position = UDim2.new(0, 10, 0, 46)
+farmBtn.BackgroundColor3 = Color3.fromRGB(60, 130, 60)
+farmBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+farmBtn.Font = Enum.Font.GothamBold
+farmBtn.TextSize = 14
+farmBtn.Text = "Auto Farm Chest: OFF"
+farmBtn.BorderSizePixel = 0
+farmBtn.Parent = frame
+Instance.new("UICorner", farmBtn).CornerRadius = UDim.new(0, 8)
+
+-- Drag UI (kéo khung đi)
+local dragging, dragStart, startPos
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+-- ========= LOGIC GỐC (được gói trong hàm) =========
+local c = setmetatable({}, { __mode = "k" })
+local farming = false
+local alive = true
+
+local function getHRP()
+    local char = player.Character
+    if not char then return nil end
+    return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
+end
+
+local function touch(partA, partB)
+    firetouchinterest(partA, partB, 0)
+    firetouchinterest(partA, partB, 1)
+end
+
+local function farmLoop()
+    while alive and farming do
+        local chests = workspace:FindFirstChild("Chests")
+        local hrp = getHRP()
+
+        if chests and hrp then
+            for _, k in ipairs(chests:GetDescendants()) do
+                if k:IsA("BasePart") then
+                    local now = os.clock()
+                    local last = c[k]
+                    if not last or now - last >= 0.1 then
+                        c[k] = now
+                        pcall(touch, hrp, k)
+                    end
+                end
+            end
+        end
+
+        task.wait(0.1)
+    end
+end
+
+-- Toggle farm khi bấm nút
+farmBtn.MouseButton1Click:Connect(function()
+    farming = not farming
+    if farming then
+        farmBtn.Text = "Auto Farm Chest: ON"
+        farmBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+    else
+        farmBtn.Text = "Auto Farm Chest: OFF"
+        farmBtn.BackgroundColor3 = Color3.fromRGB(60, 130, 60)
+    end
+end)
+
+-- Bật loop ngay từ đầu (nó sẽ chạy nhưng chỉ farm khi farming = true)
+task.spawn(farmLoop)
+
+-- Tab mở/đóng UI
+tab.MouseButton1Click:Connect(function()
+    frame.Visible = not frame.Visible
+end)
